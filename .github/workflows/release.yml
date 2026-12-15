@@ -1,0 +1,216 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g., 1.0.0)"
+        required: false
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Package macOS Release
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            RAW_VERSION="${GITHUB_REF_NAME#v}"
+          else
+            RAW_VERSION="${INPUT_VERSION:-1.0.0}"
+          fi
+          SHORT_VERSION="${RAW_VERSION%%-*}"
+          echo "raw=${RAW_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "short=${SHORT_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build universal binary (arm64 + x86_64)
+        run: |
+          swift build -c release --arch arm64 --arch x86_64
+          BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/ZeroNit"
+          echo "BIN_PATH=$BIN_PATH" >> "$GITHUB_ENV"
+          lipo -info "$BIN_PATH"
+
+      - name: Assemble ZeroNit.app
+        env:
+          SHORT_VERSION: ${{ steps.version.outputs.short }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          APP_BUNDLE="dist/ZeroNit.app"
+          rm -rf dist
+          mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+
+          cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/ZeroNit"
+          chmod +x "$APP_BUNDLE/Contents/MacOS/ZeroNit"
+          cp "Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+
+          cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleDevelopmentRegion</key>
+              <string>en</string>
+              <key>CFBundleExecutable</key>
+              <string>ZeroNit</string>
+              <key>CFBundleIconFile</key>
+              <string>AppIcon</string>
+              <key>CFBundleIdentifier</key>
+              <string>com.zeronit.app</string>
+              <key>CFBundleInfoDictionaryVersion</key>
+              <string>6.0</string>
+              <key>CFBundleName</key>
+              <string>ZeroNit</string>
+              <key>CFBundlePackageType</key>
+              <string>APPL</string>
+              <key>CFBundleShortVersionString</key>
+              <string>${SHORT_VERSION}</string>
+              <key>CFBundleVersion</key>
+              <string>${BUILD_NUMBER}</string>
+              <key>LSMinimumSystemVersion</key>
+              <string>14.0</string>
+              <key>LSUIElement</key>
+              <true/>
+              <key>NSAppleEventsUsageDescription</key>
+              <string>ZeroNit uses System Events to toggle Menu Bar auto-hide when OLED Mode is enabled or disabled.</string>
+              <key>NSHighResolutionCapable</key>
+              <true/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Import signing certificate (if configured)
+        id: cert
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        run: |
+          if [[ -n "$MACOS_CERTIFICATE_P12" && -n "$MACOS_SIGNING_IDENTITY" ]]; then
+            KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+            KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+            CERT_PATH="$RUNNER_TEMP/certificate.p12"
+
+            echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$CERT_PATH"
+
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security import "$CERT_PATH" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security list-keychains -d user -s "$KEYCHAIN_PATH"
+
+            rm -f "$CERT_PATH"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign & Notarize ZeroNit.app
+        env:
+          CERT_CONFIGURED: ${{ steps.cert.outputs.configured }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          if [[ "$CERT_CONFIGURED" == "true" ]]; then
+            codesign --force --deep --options runtime --timestamp \
+              --sign "$MACOS_SIGNING_IDENTITY" "dist/ZeroNit.app"
+            codesign --verify --deep --strict --verbose=2 "dist/ZeroNit.app"
+
+            if [[ -n "$APPLE_ID" && -n "$APPLE_TEAM_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" ]]; then
+              ditto -c -k --keepParent "dist/ZeroNit.app" "$RUNNER_TEMP/ZeroNit-notarize.zip"
+              xcrun notarytool submit "$RUNNER_TEMP/ZeroNit-notarize.zip" \
+                --apple-id "$APPLE_ID" \
+                --team-id "$APPLE_TEAM_ID" \
+                --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+                --wait
+              xcrun stapler staple "dist/ZeroNit.app"
+              rm -f "$RUNNER_TEMP/ZeroNit-notarize.zip"
+            fi
+          else
+            echo "Developer ID signing secrets not configured; using ad-hoc signing."
+            codesign --force --deep --sign - "dist/ZeroNit.app"
+            codesign --verify --deep --strict "dist/ZeroNit.app"
+          fi
+
+      - name: Create DMG, ZIP, and checksums
+        env:
+          VERSION: ${{ steps.version.outputs.raw }}
+          CERT_CONFIGURED: ${{ steps.cert.outputs.configured }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          STAGE_DIR="$RUNNER_TEMP/dmg-stage"
+          DMG_PATH="dist/ZeroNit-${VERSION}.dmg"
+          ZIP_PATH="dist/ZeroNit-${VERSION}.zip"
+
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+          cp -R "dist/ZeroNit.app" "$STAGE_DIR/ZeroNit.app"
+          ln -s /Applications "$STAGE_DIR/Applications"
+
+          hdiutil create \
+            -volname "ZeroNit" \
+            -srcfolder "$STAGE_DIR" \
+            -ov \
+            -format UDZO \
+            "$DMG_PATH"
+
+          if [[ "$CERT_CONFIGURED" == "true" ]]; then
+            codesign --force --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$DMG_PATH"
+            if [[ -n "$APPLE_ID" && -n "$APPLE_TEAM_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" ]]; then
+              xcrun notarytool submit "$DMG_PATH" \
+                --apple-id "$APPLE_ID" \
+                --team-id "$APPLE_TEAM_ID" \
+                --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+                --wait
+              xcrun stapler staple "$DMG_PATH"
+            fi
+          fi
+
+          ditto -c -k --keepParent "dist/ZeroNit.app" "$ZIP_PATH"
+
+          (
+            cd dist
+            shasum -a 256 "ZeroNit-${VERSION}.dmg" "ZeroNit-${VERSION}.zip" > checksums.txt
+          )
+          cat dist/checksums.txt
+
+      - name: Clean up ephemeral keychain
+        if: always() && env.KEYCHAIN_PATH != ''
+        run: security delete-keychain "$KEYCHAIN_PATH" || true
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZeroNit-${{ steps.version.outputs.raw }}
+          path: |
+            dist/ZeroNit-${{ steps.version.outputs.raw }}.dmg
+            dist/ZeroNit-${{ steps.version.outputs.raw }}.zip
+            dist/checksums.txt
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/ZeroNit-${{ steps.version.outputs.raw }}.dmg
+            dist/ZeroNit-${{ steps.version.outputs.raw }}.zip
+            dist/checksums.txt
