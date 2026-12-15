@@ -29,6 +29,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Resolve version
         id: version
@@ -208,17 +210,50 @@ jobs:
         if: always() && env.KEYCHAIN_PATH != ''
         run: security delete-keychain "$KEYCHAIN_PATH" || true
 
+      - name: Generate release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.raw }}
+          CHECKSUM: ${{ steps.package.outputs.checksum }}
+        run: |
+          TAG="v${VERSION}"
+          PREV_TAG="$(git describe --tags --abbrev=0 --exclude="${TAG}" 2>/dev/null || true)"
+
+          API_ARGS=(-f "tag_name=${TAG}" -f "target_commitish=${GITHUB_SHA}")
+          if [[ -n "$PREV_TAG" ]]; then
+            API_ARGS+=(-f "previous_tag_name=${PREV_TAG}")
+          fi
+
+          GH_NOTES="$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${API_ARGS[@]}" --jq '.body' 2>/dev/null || true)"
+
+          if echo "$GH_NOTES" | grep -q "^## What's Changed"; then
+            NOTES="$GH_NOTES"
+          else
+            if [[ -n "$PREV_TAG" ]]; then
+              COMMITS="$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:'* %s (%h)')"
+              CHANGELOG_URL="https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${TAG}"
+            else
+              COMMITS="$(git log HEAD --no-merges --pretty=format:'* %s (%h)')"
+              CHANGELOG_URL="https://github.com/${GITHUB_REPOSITORY}/commits/${TAG}"
+            fi
+
+            NOTES="$(printf "## What's Changed\n%s\n\n**Full Changelog**: %s" "$COMMITS" "$CHANGELOG_URL")"
+          fi
+
+          {
+            printf '%s\n\n' "$NOTES"
+            printf '### SHA-256 Checksum\n'
+            printf '```text\n%s\n```\n' "$CHECKSUM"
+          } > "$RUNNER_TEMP/release-notes.md"
+
+          cat "$RUNNER_TEMP/release-notes.md"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.raw }}
           name: ZeroNit v${{ steps.version.outputs.raw }}
-          generate_release_notes: true
-          body: |
-            ### SHA-256 Checksum
-            ```text
-            ${{ steps.package.outputs.checksum }}
-            ```
+          body_path: ${{ runner.temp }}/release-notes.md
           files: |
             dist/ZeroNit-${{ steps.version.outputs.raw }}.dmg
             dist/checksums.txt
