@@ -15,6 +15,9 @@ ZeroNit is a pure Swift Package Manager project with zero external dependencies:
 # Build debug binary
 swift build
 
+# Run unit tests
+swift test
+
 # Run directly from source
 swift run
 
@@ -25,18 +28,20 @@ swift build -c release
 ## Project Structure
 
 - `Sources/ZeroNit/main.swift` — App entry point (`NSApplication` accessory mode)
-- `Sources/ZeroNit/OLEDModeManager.swift` — Core OLED Mode state machine and display reconciliation
-- `Sources/ZeroNit/BlackBackdropController.swift` — Click-through desktop-level `#000000` backdrop windows
-- `Sources/ZeroNit/DisplayMonitor.swift` — Display connect/disconnect, wake, and screen geometry observers
-- `Sources/ZeroNit/SystemSettingsController.swift` — Dock auto-hide, Menu Bar auto-hide, and Desktop Widgets controls
-- `Sources/ZeroNit/StatusBarController.swift` — Menu bar icon and interactive menu
-- `Sources/ZeroNit/StateStore.swift` — Persistent state and preferences (`~/Library/Application Support/ZeroNit/state.json`)
-- `Sources/ZeroNit/LaunchAtLoginManager.swift` — LaunchAgent management (`~/Library/LaunchAgents/com.zeronit.app.plist`)
+- `Sources/ZeroNitCore/OLEDModeManager.swift` — Core OLED Mode state machine and display reconciliation
+- `Sources/ZeroNitCore/BlackBackdropController.swift` — Click-through desktop-level `#000000` backdrop windows
+- `Sources/ZeroNitCore/DisplayMonitor.swift` — Display connect/disconnect, wake, and screen geometry observers
+- `Sources/ZeroNitCore/SystemSettingsController.swift` — Dock auto-hide, Menu Bar auto-hide, and Desktop Widgets controls
+- `Sources/ZeroNitCore/StatusBarController.swift` — Menu bar icon and interactive menu
+- `Sources/ZeroNitCore/StateStore.swift` — Persistent state and preferences (`~/Library/Application Support/ZeroNit/state.json`)
+- `Sources/ZeroNitCore/LaunchAtLoginManager.swift` — Login Item management via `SMAppService`
+- `Sources/ZeroNitCore/AppInfo.swift` — App metadata and About panel configuration
+- `Tests/ZeroNitTests/` — Unit tests for state transitions, persistence, Launch at Login, and About metadata
 - `Resources/` — App icon assets (`AppIcon.icns`, `AppIcon.png`)
 
 ## Submitting Pull Requests
 
 1. Fork the repository and create a branch from `main`.
-2. Keep changes focused and verify `swift build -c release` passes without warnings.
+2. Keep changes focused and verify `swift test` and `swift build -c release` pass without warnings.
 3. Describe the behavior change and how you tested it (including your macOS version and display setup) in the PR description.
 

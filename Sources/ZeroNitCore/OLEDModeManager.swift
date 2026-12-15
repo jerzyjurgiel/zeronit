@@ -2,34 +2,34 @@ import AppKit
 import Foundation
 
 @MainActor
-final class OLEDModeManager {
-    let store: StateStore
-    let settings: SystemSettingsController
-    let displayMonitor: DisplayMonitor
-    let backdrop: BlackBackdropController
+public final class OLEDModeManager {
+    public let store: StateStore
+    public let settings: SystemSettingsControlling
+    public let displayMonitor: DisplayMonitoring
+    public let backdrop: BlackBackdropControlling
 
-    var onStateChanged: (() -> Void)?
+    public var onStateChanged: (() -> Void)?
 
     private var lastAutoTriggerState: Bool?
     private var manualOverrideActive: Bool = false
 
-    var isOLEDModeActive: Bool {
+    public var isOLEDModeActive: Bool {
         store.state.isOLEDModeActive
     }
 
-    var preferences: OLEDPreferences {
+    public var preferences: OLEDPreferences {
         store.state.preferences
     }
 
-    var connectedDisplays: [DisplayDescriptor] {
+    public var connectedDisplays: [DisplayDescriptor] {
         displayMonitor.currentDisplays()
     }
 
-    init(
+    public init(
         store: StateStore? = nil,
-        settings: SystemSettingsController? = nil,
-        displayMonitor: DisplayMonitor? = nil,
-        backdrop: BlackBackdropController? = nil
+        settings: SystemSettingsControlling? = nil,
+        displayMonitor: DisplayMonitoring? = nil,
+        backdrop: BlackBackdropControlling? = nil
     ) {
         self.store = store ?? StateStore()
         self.settings = settings ?? SystemSettingsController()
@@ -37,7 +37,8 @@ final class OLEDModeManager {
         self.backdrop = backdrop ?? BlackBackdropController()
     }
 
-    func start() {
+    public func start() {
+        settings.suppressPermissionPrompts = false
         displayMonitor.onScreenParametersChanged = { [weak self] displays in
             self?.syncBackdrop(for: displays)
         }
@@ -49,14 +50,19 @@ final class OLEDModeManager {
         handleDisplaysChanged(displayMonitor.currentDisplays())
     }
 
-    func stop() {
+    public func stop() {
         displayMonitor.stop()
-        backdrop.hideAll()
+        settings.suppressPermissionPrompts = true
+        if isOLEDModeActive {
+            disableOLEDMode()
+        } else {
+            backdrop.hideAll()
+        }
     }
 
     // MARK: - Manual Control
 
-    func toggleManual() {
+    public func toggleManual() {
         manualOverrideActive = true
         if isOLEDModeActive {
             disableOLEDMode()
@@ -68,7 +74,7 @@ final class OLEDModeManager {
 
     // MARK: - Preference Updates
 
-    func setAutoSwitch(_ enabled: Bool) {
+    public func setAutoSwitch(_ enabled: Bool) {
         store.update { $0.preferences.autoSwitchOnExternalDisplay = enabled }
         manualOverrideActive = false
         if enabled {
@@ -77,7 +83,7 @@ final class OLEDModeManager {
         onStateChanged?()
     }
 
-    func setManageWallpaper(_ enabled: Bool) {
+    public func setManageWallpaper(_ enabled: Bool) {
         let wasEnabled = preferences.manageWallpaper
         guard wasEnabled != enabled else { return }
         store.update { $0.preferences.manageWallpaper = enabled }
@@ -86,7 +92,7 @@ final class OLEDModeManager {
         onStateChanged?()
     }
 
-    func setBlackWallpaperExternalOnly(_ externalOnly: Bool) {
+    public func setBlackWallpaperExternalOnly(_ externalOnly: Bool) {
         let wasExternalOnly = preferences.blackWallpaperExternalOnly
         guard wasExternalOnly != externalOnly else { return }
         store.update { $0.preferences.blackWallpaperExternalOnly = externalOnly }
@@ -95,7 +101,7 @@ final class OLEDModeManager {
         onStateChanged?()
     }
 
-    func setManageDockAutoHide(_ enabled: Bool) {
+    public func setManageDockAutoHide(_ enabled: Bool) {
         let wasEnabled = preferences.manageDockAutoHide
         guard wasEnabled != enabled else { return }
         store.update { $0.preferences.manageDockAutoHide = enabled }
@@ -116,7 +122,7 @@ final class OLEDModeManager {
         onStateChanged?()
     }
 
-    func setManageMenuBarAutoHide(_ enabled: Bool) {
+    public func setManageMenuBarAutoHide(_ enabled: Bool) {
         let wasEnabled = preferences.manageMenuBarAutoHide
         guard wasEnabled != enabled else { return }
         store.update { $0.preferences.manageMenuBarAutoHide = enabled }
@@ -143,7 +149,7 @@ final class OLEDModeManager {
         onStateChanged?()
     }
 
-    func setManageDesktopWidgets(_ enabled: Bool) {
+    public func setManageDesktopWidgets(_ enabled: Bool) {
         let wasEnabled = preferences.manageDesktopWidgets
         guard wasEnabled != enabled else { return }
         store.update { $0.preferences.manageDesktopWidgets = enabled }
@@ -169,17 +175,24 @@ final class OLEDModeManager {
         onStateChanged?()
     }
 
-    func setTriggerAllExternalDisplays(_ allExternal: Bool) {
-        store.update { $0.preferences.triggerAllExternalDisplays = allExternal }
+    public func setTriggerAllExternalDisplays(_ allExternal: Bool) {
+        store.update { state in
+            state.preferences.triggerAllExternalDisplays = allExternal
+            if allExternal {
+                state.preferences.selectedExternalDisplayKeys.removeAll()
+            }
+        }
         manualOverrideActive = false
         reconcileWithDisplays(displayMonitor.currentDisplays())
         onStateChanged?()
     }
 
-    func toggleSelectedExternalDisplay(key: String) {
+    public func toggleSelectedExternalDisplay(key: String) {
         store.update { state in
-            state.preferences.triggerAllExternalDisplays = false
-            if state.preferences.selectedExternalDisplayKeys.contains(key) {
+            if state.preferences.triggerAllExternalDisplays {
+                state.preferences.triggerAllExternalDisplays = false
+                state.preferences.selectedExternalDisplayKeys = [key]
+            } else if state.preferences.selectedExternalDisplayKeys.contains(key) {
                 state.preferences.selectedExternalDisplayKeys.remove(key)
             } else {
                 state.preferences.selectedExternalDisplayKeys.insert(key)

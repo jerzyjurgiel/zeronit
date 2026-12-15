@@ -96,6 +96,8 @@ jobs:
               <true/>
               <key>NSAppleEventsUsageDescription</key>
               <string>ZeroNit uses System Events to toggle Menu Bar auto-hide when OLED Mode is enabled or disabled.</string>
+              <key>NSHumanReadableCopyright</key>
+              <string>© 2026 Jerzy Jurgiel-Weyna. Released under the MIT License.</string>
               <key>NSHighResolutionCapable</key>
               <true/>
           </dict>

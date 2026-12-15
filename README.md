@@ -27,7 +27,7 @@
   - **Hide Desktop Widgets** (instant, no process restart)
 - **Trigger Display Pinning:** Defaults to **Any External Display**, or pin triggering to a specific external OLED monitor under **Trigger Displays**.
 - **Crash & Reboot Safe:** Never alters your wallpaper store and persists your previous Dock, Menu Bar, and Widget state to `~/Library/Application Support/ZeroNit/state.json` before making changes.
-- **Launch at Login:** Toggleable directly from the menu bar (manages `~/Library/LaunchAgents/com.zeronit.app.plist`).
+- **Launch at Login:** Toggleable directly from the menu bar (uses macOS Login Items via `SMAppService`, and automatically migrates any legacy `LaunchAgents` plist).
 - **Zero Telemetry:** Fully offline, native AppKit/Swift, no network requests, no external dependencies.
 
 ## Requirements
@@ -57,7 +57,7 @@ swift build -c release
 
 ## Permissions
 
-- **Automation (`System Events`):** Requested only when toggling **Auto-Hide Menu Bar** so ZeroNit can keep System Settings in sync. You can manage this under **System Settings → Privacy & Security → Automation**.
+- **Automation (`System Events`):** Requested on the first OLED Mode activation while **Auto-Hide Menu Bar** is enabled (on by default) so ZeroNit can keep System Settings in sync, and as a fallback for Dock auto-hide if needed. You can manage this under **System Settings → Privacy & Security → Automation**.
 - ZeroNit does **not** require Screen Recording, Accessibility, or Full Disk Access permissions.
 
 ## Contributing

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ZeroNitCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -7,8 +8,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBarController: StatusBarController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let launchAtLogin = LaunchAtLoginManager()
+        launchAtLogin.migrateLegacyLaunchAgentIfNeeded()
+
         let manager = OLEDModeManager()
-        let statusBar = StatusBarController(manager: manager)
+        let statusBar = StatusBarController(manager: manager, launchAtLogin: launchAtLogin)
         self.manager = manager
         self.statusBarController = statusBar
         manager.start()

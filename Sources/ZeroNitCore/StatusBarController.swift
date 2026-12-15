@@ -2,13 +2,13 @@ import AppKit
 import Foundation
 
 @MainActor
-final class StatusBarController: NSObject, NSMenuDelegate {
+public final class StatusBarController: NSObject, NSMenuDelegate {
     private let manager: OLEDModeManager
     private let launchAtLogin: LaunchAtLoginManager
     private let statusItem: NSStatusItem
     private let menu = NSMenu()
 
-    init(manager: OLEDModeManager, launchAtLogin: LaunchAtLoginManager? = nil) {
+    public init(manager: OLEDModeManager, launchAtLogin: LaunchAtLoginManager? = nil) {
         self.manager = manager
         self.launchAtLogin = launchAtLogin ?? LaunchAtLoginManager()
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -39,7 +39,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     // MARK: - NSMenuDelegate
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
+    public func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         buildMenu(menu)
     }
@@ -196,7 +196,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        // Quit
+        // About & Quit
+        let aboutItem = NSMenuItem(title: "About ZeroNit", action: #selector(showAboutPanel), keyEquivalent: "")
+        aboutItem.target = self
+        menu.addItem(aboutItem)
+
         let quitItem = NSMenuItem(title: "Quit ZeroNit", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -243,6 +247,12 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     @objc private func toggleLaunchAtLogin() {
         launchAtLogin.setEnabled(!launchAtLogin.isEnabled)
+    }
+
+    @objc private func showAboutPanel() {
+        NSApp.activate(ignoringOtherApps: true)
+        let options = AppInfo.current.aboutPanelOptions(icon: NSApp.applicationIconImage)
+        NSApp.orderFrontStandardAboutPanel(options: options)
     }
 
     @objc private func quitApp() {

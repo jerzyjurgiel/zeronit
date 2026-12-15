@@ -10,14 +10,25 @@ let package = Package(
         .executable(name: "ZeroNit", targets: ["ZeroNit"])
     ],
     targets: [
-        .executableTarget(
-            name: "ZeroNit",
-            path: "Sources/ZeroNit",
+        .target(
+            name: "ZeroNitCore",
+            path: "Sources/ZeroNitCore",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("CoreGraphics"),
-                .linkedFramework("ApplicationServices")
+                .linkedFramework("ApplicationServices"),
+                .linkedFramework("ServiceManagement")
             ]
+        ),
+        .executableTarget(
+            name: "ZeroNit",
+            dependencies: ["ZeroNitCore"],
+            path: "Sources/ZeroNit"
+        ),
+        .testTarget(
+            name: "ZeroNitTests",
+            dependencies: ["ZeroNitCore"],
+            path: "Tests/ZeroNitTests"
         )
     ]
 )

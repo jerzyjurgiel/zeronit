@@ -37,14 +37,23 @@ private final class BackdropWindow: NSWindow {
 }
 
 @MainActor
-final class BlackBackdropController {
+public protocol BlackBackdropControlling: AnyObject {
+    var isVisible: Bool { get }
+    func show(on displays: [DisplayDescriptor])
+    func hideAll()
+}
+
+@MainActor
+public final class BlackBackdropController: BlackBackdropControlling {
     private var windowsByDisplayID: [CGDirectDisplayID: BackdropWindow] = [:]
 
-    var isVisible: Bool {
+    public init() {}
+
+    public var isVisible: Bool {
         !windowsByDisplayID.isEmpty
     }
 
-    func show(on displays: [DisplayDescriptor]) {
+    public func show(on displays: [DisplayDescriptor]) {
         let targetIDs = Set(displays.map(\.displayID))
 
         // Close windows for displays that are no longer targeted
@@ -57,7 +66,7 @@ final class BlackBackdropController {
 
         // Create or reposition windows for each target display
         for display in displays {
-            let targetFrame = display.screen.frame
+            let targetFrame = display.frame
             if let existing = windowsByDisplayID[display.displayID] {
                 if existing.frame != targetFrame {
                     existing.setFrame(targetFrame, display: true)
@@ -72,7 +81,7 @@ final class BlackBackdropController {
         }
     }
 
-    func hideAll() {
+    public func hideAll() {
         for window in windowsByDisplayID.values {
             window.orderOut(nil)
             window.close()

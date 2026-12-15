@@ -2,26 +2,55 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-struct DisplayDescriptor: Equatable {
-    let screen: NSScreen
-    let displayID: CGDirectDisplayID
-    let key: String
-    let name: String
-    let isBuiltin: Bool
-    let width: Int
-    let height: Int
+public struct DisplayDescriptor: Equatable {
+    public let frame: CGRect
+    public let displayID: CGDirectDisplayID
+    public let key: String
+    public let name: String
+    public let isBuiltin: Bool
+    public let width: Int
+    public let height: Int
+
+    public init(
+        frame: CGRect,
+        displayID: CGDirectDisplayID,
+        key: String,
+        name: String,
+        isBuiltin: Bool,
+        width: Int? = nil,
+        height: Int? = nil
+    ) {
+        self.frame = frame
+        self.displayID = displayID
+        self.key = key
+        self.name = name
+        self.isBuiltin = isBuiltin
+        self.width = width ?? Int(frame.width)
+        self.height = height ?? Int(frame.height)
+    }
 }
 
 @MainActor
-final class DisplayMonitor {
-    var onDisplaysChanged: (([DisplayDescriptor]) -> Void)?
-    var onScreenParametersChanged: (([DisplayDescriptor]) -> Void)?
+public protocol DisplayMonitoring: AnyObject {
+    var onDisplaysChanged: (([DisplayDescriptor]) -> Void)? { get set }
+    var onScreenParametersChanged: (([DisplayDescriptor]) -> Void)? { get set }
+    func start()
+    func stop()
+    func currentDisplays() -> [DisplayDescriptor]
+}
+
+@MainActor
+public final class DisplayMonitor: DisplayMonitoring {
+    public var onDisplaysChanged: (([DisplayDescriptor]) -> Void)?
+    public var onScreenParametersChanged: (([DisplayDescriptor]) -> Void)?
 
     private var debounceWorkItem: DispatchWorkItem?
     private var observers: [NSObjectProtocol] = []
     private var workspaceObservers: [NSObjectProtocol] = []
 
-    func start() {
+    public init() {}
+
+    public func start() {
         let nc = NotificationCenter.default
         let wnc = NSWorkspace.shared.notificationCenter
 
@@ -64,7 +93,7 @@ final class DisplayMonitor {
         )
     }
 
-    func stop() {
+    public func stop() {
         debounceWorkItem?.cancel()
         debounceWorkItem = nil
         let nc = NotificationCenter.default
@@ -76,7 +105,7 @@ final class DisplayMonitor {
         workspaceObservers.removeAll()
     }
 
-    func currentDisplays() -> [DisplayDescriptor] {
+    public func currentDisplays() -> [DisplayDescriptor] {
         NSScreen.screens.compactMap { screen in
             guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else {
                 return nil
@@ -97,7 +126,7 @@ final class DisplayMonitor {
             }
             let name = screen.localizedName.isEmpty ? "External Display" : screen.localizedName
             return DisplayDescriptor(
-                screen: screen,
+                frame: screen.frame,
                 displayID: id,
                 key: key,
                 name: name,

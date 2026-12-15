@@ -4,7 +4,24 @@ import Foundation
 import notify
 
 @MainActor
-final class SystemSettingsController {
+public protocol SystemSettingsControlling: AnyObject {
+    var suppressPermissionPrompts: Bool { get set }
+
+    func getDockAutoHide() -> Bool
+    func setDockAutoHide(_ enabled: Bool)
+
+    func getMenuBarAutoHide() -> Bool
+    func getMenuBarAutoHideOption() -> Int?
+    func setMenuBarAutoHide(_ enabled: Bool, controlCenterOption: Int?)
+
+    func getDesktopWidgetsHidden() -> (standard: Bool, stageManager: Bool)
+    func setDesktopWidgetsHidden(standard: Bool, stageManager: Bool)
+}
+
+@MainActor
+public final class SystemSettingsController: SystemSettingsControlling {
+    public var suppressPermissionPrompts: Bool = false
+
     private let appServicesHandle: UnsafeMutableRawPointer?
     private let skyLightHandle: UnsafeMutableRawPointer?
 
@@ -22,7 +39,7 @@ final class SystemSettingsController {
     private let controlCenterDomain = "com.apple.controlcenter" as CFString
     private let windowManagerDomain = "com.apple.WindowManager" as CFString
 
-    init() {
+    public init() {
         appServicesHandle = dlopen(
             "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
             RTLD_LAZY
@@ -59,7 +76,7 @@ final class SystemSettingsController {
 
     // MARK: - Dock Auto-Hide
 
-    func getDockAutoHide() -> Bool {
+    public func getDockAutoHide() -> Bool {
         if let coreDockGet {
             return coreDockGet()
         }
@@ -69,7 +86,7 @@ final class SystemSettingsController {
         return false
     }
 
-    func setDockAutoHide(_ enabled: Bool) {
+    public func setDockAutoHide(_ enabled: Bool) {
         if let coreDockSet {
             coreDockSet(enabled)
             if let coreDockGet, coreDockGet() == enabled {
@@ -82,7 +99,7 @@ final class SystemSettingsController {
 
     // MARK: - Menu Bar Auto-Hide
 
-    func getMenuBarAutoHide() -> Bool {
+    public func getMenuBarAutoHide() -> Bool {
         CFPreferencesAppSynchronize(kCFPreferencesAnyApplication)
         if let value = CFPreferencesCopyAppValue("_HIHideMenuBar" as CFString, kCFPreferencesAnyApplication) {
             if let boolVal = value as? Bool { return boolVal }
@@ -91,7 +108,7 @@ final class SystemSettingsController {
         return false
     }
 
-    func getMenuBarAutoHideOption() -> Int? {
+    public func getMenuBarAutoHideOption() -> Int? {
         CFPreferencesAppSynchronize(controlCenterDomain)
         if let value = CFPreferencesCopyAppValue("AutoHideMenuBarOption" as CFString, controlCenterDomain) as? NSNumber {
             return value.intValue
@@ -99,7 +116,7 @@ final class SystemSettingsController {
         return nil
     }
 
-    func setMenuBarAutoHide(_ enabled: Bool, controlCenterOption: Int? = nil) {
+    public func setMenuBarAutoHide(_ enabled: Bool, controlCenterOption: Int? = nil) {
         // Clear any stale ByHost override so AnyHost is authoritative
         CFPreferencesSetValue(
             "_HIHideMenuBar" as CFString,
@@ -164,14 +181,14 @@ final class SystemSettingsController {
 
     // MARK: - Desktop Widgets
 
-    func getDesktopWidgetsHidden() -> (standard: Bool, stageManager: Bool) {
+    public func getDesktopWidgetsHidden() -> (standard: Bool, stageManager: Bool) {
         CFPreferencesAppSynchronize(windowManagerDomain)
         let standard = readBoolPref(key: "StandardHideWidgets", domain: windowManagerDomain)
         let stageManager = readBoolPref(key: "StageManagerHideWidgets", domain: windowManagerDomain)
         return (standard, stageManager)
     }
 
-    func setDesktopWidgetsHidden(standard: Bool, stageManager: Bool) {
+    public func setDesktopWidgetsHidden(standard: Bool, stageManager: Bool) {
         CFPreferencesSetValue(
             "StandardHideWidgets" as CFString,
             NSNumber(value: standard ? 1 : 0),
@@ -223,18 +240,23 @@ final class SystemSettingsController {
     }
 
     private func promptForAutomationPermissionIfNeeded() {
-        guard !didPromptAutomationPermission else { return }
+        guard !suppressPermissionPrompts, !didPromptAutomationPermission else { return }
         didPromptAutomationPermission = true
 
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = "Automation Permission Needed"
-        alert.informativeText = "ZeroNit needs permission to control \"System Events\" to toggle Menu Bar auto-hide. Enable ZeroNit under System Settings → Privacy & Security → Automation."
-        alert.addButton(withTitle: "Open Automation Settings")
-        alert.addButton(withTitle: "Later")
-        if alert.runModal() == .alertFirstButtonReturn,
-           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
-            NSWorkspace.shared.open(url)
+        // Defer presenting the modal alert until after the current OLED Mode transition finishes
+        // so its nested event loop cannot interleave display change callbacks mid-transition.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.suppressPermissionPrompts else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "Automation Permission Needed"
+            alert.informativeText = "ZeroNit needs permission to control \"System Events\" to toggle Menu Bar auto-hide. Enable ZeroNit under System Settings → Privacy & Security → Automation."
+            alert.addButton(withTitle: "Open Automation Settings")
+            alert.addButton(withTitle: "Later")
+            if alert.runModal() == .alertFirstButtonReturn,
+               let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                NSWorkspace.shared.open(url)
+            }
         }
     }
 }
