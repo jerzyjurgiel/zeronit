@@ -1,47 +1,47 @@
-# Contributing to ZeroNit
+# Contributing
 
-Thank you for your interest in contributing to **ZeroNit**! Contributions of all sizes—bug reports, feature ideas, documentation fixes, and pull requests—are welcome.
+Bug reports, fixes, and pull requests are welcome. If you want to change how something works or add a larger feature, open an issue first so we can talk it through.
 
-## Requirements
+## Setup
 
-- macOS 14.0 (Sonoma) or later
-- Swift 5.10+ (Xcode 15.3+ or Swift Command Line Tools)
-
-## Building & Running Locally
-
-ZeroNit is a pure Swift Package Manager project with zero external dependencies:
+You'll need macOS 14.0 (Sonoma) or later and Swift 5.10+ (Xcode 15.3+ or Swift Command Line Tools). The project uses Swift Package Manager with no external dependencies.
 
 ```bash
-# Build debug binary
+# Build
 swift build
 
-# Run unit tests
+# Run tests
 swift test
 
-# Run directly from source
+# Run from source
 swift run
 
-# Build release binary
+# Build a release binary
 swift build -c release
+
+# Package dist/ZeroNit.app (pass --install to copy it into /Applications)
+./scripts/build-app.sh
 ```
 
-## Project Structure
+If you're testing bundle-dependent behavior like Launch at Login (`SMAppService`) or permissions, build the `.app` bundle with `./scripts/build-app.sh` instead of `swift run`.
 
-- `Sources/ZeroNit/main.swift` — App entry point (`NSApplication` accessory mode)
-- `Sources/ZeroNitCore/OLEDModeManager.swift` — Core OLED Mode state machine and display reconciliation
-- `Sources/ZeroNitCore/BlackBackdropController.swift` — Click-through desktop-level `#000000` backdrop windows
-- `Sources/ZeroNitCore/DisplayMonitor.swift` — Display connect/disconnect, wake, and screen geometry observers
-- `Sources/ZeroNitCore/SystemSettingsController.swift` — Dock auto-hide, Menu Bar auto-hide, and Desktop Widgets controls
-- `Sources/ZeroNitCore/StatusBarController.swift` — Menu bar icon and interactive menu
-- `Sources/ZeroNitCore/StateStore.swift` — Persistent state and preferences (`~/Library/Application Support/ZeroNit/state.json`)
-- `Sources/ZeroNitCore/LaunchAtLoginManager.swift` — Login Item management via `SMAppService`
-- `Sources/ZeroNitCore/AppInfo.swift` — App metadata and About panel configuration
-- `Tests/ZeroNitTests/` — Unit tests for state transitions, persistence, Launch at Login, and About metadata
-- `Resources/` — App icon assets (`AppIcon.icns`, `AppIcon.png`)
+## Codebase layout
 
-## Submitting Pull Requests
+- `Sources/ZeroNit/main.swift`: App entry point (`NSApplication` running as a menu bar accessory).
+- `Sources/ZeroNitCore/OLEDModeManager.swift`: Main state machine and display reconciliation logic.
+- `Sources/ZeroNitCore/BlackBackdropController.swift`: Desktop-level click-through `#000000` backdrop windows.
+- `Sources/ZeroNitCore/DisplayMonitor.swift`: Listeners for display connect/disconnect, wake, and screen geometry changes.
+- `Sources/ZeroNitCore/SystemSettingsController.swift`: Dock auto-hide, Menu Bar auto-hide, and Desktop Widgets toggles.
+- `Sources/ZeroNitCore/StatusBarController.swift`: Menu bar icon and dropdown menu.
+- `Sources/ZeroNitCore/StateStore.swift`: Persists user preferences and pre-OLED settings to `~/Library/Application Support/ZeroNit/state.json`.
+- `Sources/ZeroNitCore/LaunchAtLoginManager.swift`: Manages the macOS Login Item via `SMAppService`.
+- `Sources/ZeroNitCore/AppInfo.swift`: Version info and About panel setup.
+- `Tests/ZeroNitTests/`: Unit tests for state transitions, persistence, Launch at Login, and About metadata.
+- `Resources/`: App icon assets (`AppIcon.icns`, `AppIcon.png`).
+- `scripts/build-app.sh`: Builds, ad-hoc signs, and packages `ZeroNit.app`.
 
-1. Fork the repository and create a branch from `main`.
-2. Keep changes focused and verify `swift test` and `swift build -c release` pass without warnings.
-3. Describe the behavior change and how you tested it (including your macOS version and display setup) in the PR description.
+## Pull requests
 
+1. Branch off `main` and keep the diff focused on one change.
+2. Make sure `swift test` and `swift build -c release` pass without warnings.
+3. In the PR description, explain what changed and how you tested it, including your macOS version and monitor setup (display and Spaces behavior varies a lot across setups).
