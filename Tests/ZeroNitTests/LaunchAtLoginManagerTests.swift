@@ -92,23 +92,86 @@ final class LaunchAtLoginManagerTests: XCTestCase {
         XCTAssertEqual(alerts.count, 1)
     }
 
-    func testEnableOpensLoginItemsSettingsWhenApprovalRequired() {
+    func testEnableOpensLoginItemsWithoutAlertWhenRegisterThrowsRequiresApproval() throws {
+        try Data("legacy".utf8).write(to: legacyPlistURL)
         let service = FakeLaunchAtLoginService(status: .notRegistered)
         service.registerResultStatus = .requiresApproval
         var openedSettingsCount = 0
+        var alerts: [(String, String)] = []
 
         let manager = LaunchAtLoginManager(
             service: service,
             bundleURL: URL(fileURLWithPath: "/Applications/ZeroNit.app"),
             legacyPlistURL: legacyPlistURL,
             openLoginItemsSettings: { openedSettingsCount += 1 },
-            presentAlert: { _, _ in }
+            presentAlert: { alerts.append(($0, $1)) }
         )
 
         XCTAssertFalse(manager.setEnabled(true))
         XCTAssertFalse(manager.isEnabled)
         XCTAssertEqual(service.registerCount, 1)
         XCTAssertEqual(openedSettingsCount, 1)
+        XCTAssertTrue(alerts.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyPlistURL.path))
+    }
+
+    func testEnableWhenAlreadyRequiresApprovalOpensLoginItemsWithoutAlertOrRegister() throws {
+        try Data("legacy".utf8).write(to: legacyPlistURL)
+        let service = FakeLaunchAtLoginService(status: .requiresApproval)
+        var openedSettingsCount = 0
+        var alerts: [(String, String)] = []
+
+        let manager = LaunchAtLoginManager(
+            service: service,
+            bundleURL: URL(fileURLWithPath: "/Applications/ZeroNit.app"),
+            legacyPlistURL: legacyPlistURL,
+            openLoginItemsSettings: { openedSettingsCount += 1 },
+            presentAlert: { alerts.append(($0, $1)) }
+        )
+
+        XCTAssertFalse(manager.isEnabled)
+        XCTAssertFalse(manager.setEnabled(true))
+        XCTAssertEqual(service.registerCount, 0)
+        XCTAssertEqual(openedSettingsCount, 1)
+        XCTAssertTrue(alerts.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyPlistURL.path))
+    }
+
+    func testEnableWhenAlreadyEnabledIsIdempotentWithoutRegister() {
+        let service = FakeLaunchAtLoginService(status: .enabled)
+        var alerts: [(String, String)] = []
+
+        let manager = LaunchAtLoginManager(
+            service: service,
+            bundleURL: URL(fileURLWithPath: "/Applications/ZeroNit.app"),
+            legacyPlistURL: legacyPlistURL,
+            openLoginItemsSettings: {},
+            presentAlert: { alerts.append(($0, $1)) }
+        )
+
+        XCTAssertTrue(manager.setEnabled(true))
+        XCTAssertEqual(service.registerCount, 0)
+        XCTAssertTrue(alerts.isEmpty)
+    }
+
+    func testEnableShowsAlertOnUnexpectedRegisterError() {
+        let service = FakeLaunchAtLoginService(status: .notRegistered)
+        service.registerError = FakeSMAppServiceError.invalidSignature
+        var openedSettingsCount = 0
+        var alerts: [(String, String)] = []
+
+        let manager = LaunchAtLoginManager(
+            service: service,
+            bundleURL: URL(fileURLWithPath: "/Applications/ZeroNit.app"),
+            legacyPlistURL: legacyPlistURL,
+            openLoginItemsSettings: { openedSettingsCount += 1 },
+            presentAlert: { alerts.append(($0, $1)) }
+        )
+
+        XCTAssertFalse(manager.setEnabled(true))
+        XCTAssertEqual(service.registerCount, 1)
+        XCTAssertEqual(openedSettingsCount, 0)
+        XCTAssertEqual(alerts.count, 1)
     }
 
     func testDisableUnregistersAndRemovesLegacyPlist() throws {
@@ -152,6 +215,24 @@ final class LaunchAtLoginManagerTests: XCTestCase {
     func testMigrateLegacyLaunchAgentRemovesPlistWithoutReRegisteringWhenAlreadyEnabled() throws {
         try Data("legacy".utf8).write(to: legacyPlistURL)
         let service = FakeLaunchAtLoginService(status: .enabled)
+
+        let manager = LaunchAtLoginManager(
+            service: service,
+            bundleURL: URL(fileURLWithPath: "/Applications/ZeroNit.app"),
+            legacyPlistURL: legacyPlistURL,
+            openLoginItemsSettings: {},
+            presentAlert: { _, _ in }
+        )
+
+        manager.migrateLegacyLaunchAgentIfNeeded()
+
+        XCTAssertEqual(service.registerCount, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacyPlistURL.path))
+    }
+
+    func testMigrateLegacyLaunchAgentRemovesPlistWhenRequiresApproval() throws {
+        try Data("legacy".utf8).write(to: legacyPlistURL)
+        let service = FakeLaunchAtLoginService(status: .requiresApproval)
 
         let manager = LaunchAtLoginManager(
             service: service,

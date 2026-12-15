@@ -119,6 +119,12 @@ final class FakeBackdropController: BlackBackdropControlling {
     }
 }
 
+enum FakeSMAppServiceError: Error {
+    case alreadyRegistered
+    case launchDeniedByUser
+    case invalidSignature
+}
+
 @MainActor
 final class FakeLaunchAtLoginService: LaunchAtLoginService {
     var status: LaunchAtLoginServiceStatus
@@ -135,10 +141,19 @@ final class FakeLaunchAtLoginService: LaunchAtLoginService {
 
     func register() throws {
         registerCount += 1
+        if status == .enabled {
+            throw FakeSMAppServiceError.alreadyRegistered
+        }
+        if status == .requiresApproval {
+            throw FakeSMAppServiceError.launchDeniedByUser
+        }
         if let registerError {
             throw registerError
         }
         status = registerResultStatus
+        if status == .requiresApproval {
+            throw FakeSMAppServiceError.launchDeniedByUser
+        }
     }
 
     func unregister() throws {

@@ -102,7 +102,7 @@ public final class LaunchAtLoginManager {
     public func migrateLegacyLaunchAgentIfNeeded() {
         guard FileManager.default.fileExists(atPath: legacyPlistURL.path) else { return }
 
-        if service.status == .enabled {
+        if service.status == .enabled || service.status == .requiresApproval {
             removeLegacyPlist()
             return
         }
@@ -113,6 +113,10 @@ public final class LaunchAtLoginManager {
             try service.register()
             removeLegacyPlist()
         } catch {
+            if service.status == .requiresApproval {
+                removeLegacyPlist()
+                return
+            }
             NSLog("ZeroNit: Failed to migrate legacy LaunchAgent to SMAppService: %@", error.localizedDescription)
         }
     }
@@ -132,6 +136,17 @@ public final class LaunchAtLoginManager {
             return false
         }
 
+        if service.status == .enabled {
+            removeLegacyPlist()
+            return true
+        }
+
+        if service.status == .requiresApproval {
+            removeLegacyPlist()
+            openLoginItemsSettings()
+            return false
+        }
+
         do {
             try service.register()
             removeLegacyPlist()
@@ -142,6 +157,11 @@ public final class LaunchAtLoginManager {
             }
             return service.status == .enabled
         } catch {
+            if service.status == .requiresApproval {
+                removeLegacyPlist()
+                openLoginItemsSettings()
+                return false
+            }
             NSLog("ZeroNit: Failed to register Launch at Login via SMAppService: %@", error.localizedDescription)
             presentAlert(
                 "Could Not Enable Launch at Login",
