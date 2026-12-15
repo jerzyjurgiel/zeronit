@@ -8,6 +8,7 @@
 #   - APPLE_ID: Apple ID email for notarytool (optional, enables notarization)
 #   - APPLE_TEAM_ID: 10-character Apple Developer Team ID
 #   - APPLE_APP_SPECIFIC_PASSWORD: App-specific password from appleid.apple.com
+#   - HOMEBREW_TAP_TOKEN: Optional PAT with contents:write on jerzyjurgiel/homebrew-tap to auto-update the Homebrew cask
 name: Release
 
 on:
@@ -235,8 +236,10 @@ jobs:
             shasum -a 256 "ZeroNit-${VERSION}.dmg" > checksums.txt
           )
           CHECKSUM="$(cat dist/checksums.txt)"
+          SHA256="$(awk '{print $1}' dist/checksums.txt)"
           echo "$CHECKSUM"
           echo "checksum=${CHECKSUM}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
 
       - name: Clean up ephemeral keychain
         if: always() && env.KEYCHAIN_PATH != ''
@@ -290,3 +293,67 @@ jobs:
           files: |
             dist/ZeroNit-${{ steps.version.outputs.raw }}.dmg
             dist/checksums.txt
+
+      - name: Update Homebrew tap
+        if: steps.version.outputs.prerelease != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.version.outputs.raw }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+          TAP_REPO: jerzyjurgiel/homebrew-tap
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN is not configured; skipping Homebrew tap update."
+            exit 0
+          fi
+
+          CASK_PATH="$RUNNER_TEMP/zeronit.rb"
+          cat > "$CASK_PATH" <<EOF
+          cask "zeronit" do
+            version "${VERSION}"
+            sha256 "${SHA256}"
+
+            url "https://github.com/jerzyjurgiel/zeronit/releases/download/v#{version}/ZeroNit-#{version}.dmg"
+            name "ZeroNit"
+            desc "Menu bar app that prevents OLED burn-in on external monitors"
+            homepage "https://github.com/jerzyjurgiel/zeronit"
+
+            livecheck do
+              url :url
+              strategy :github_latest
+            end
+
+            depends_on macos: ">= :sonoma"
+
+            app "ZeroNit.app"
+
+            zap trash: [
+              "~/Library/Application Support/ZeroNit",
+            ]
+          end
+          EOF
+
+          ruby -c "$CASK_PATH"
+
+          CONTENT_B64="$(base64 < "$CASK_PATH" | tr -d '\n')"
+          EXISTING_JSON="$(gh api "repos/${TAP_REPO}/contents/Casks/zeronit.rb" 2>/dev/null || true)"
+          EXISTING_SHA="$(printf '%s' "$EXISTING_JSON" | jq -r '.sha // empty')"
+          EXISTING_B64="$(printf '%s' "$EXISTING_JSON" | jq -r '.content // empty' | tr -d '\n')"
+
+          if [[ "$CONTENT_B64" == "$EXISTING_B64" ]]; then
+            echo "Homebrew cask is already up to date for v${VERSION}."
+            exit 0
+          fi
+
+          PUT_ARGS=(
+            -f "message=chore: bump zeronit to ${VERSION}"
+            -f "content=${CONTENT_B64}"
+          )
+          if [[ -n "$EXISTING_SHA" ]]; then
+            PUT_ARGS+=(-f "sha=${EXISTING_SHA}")
+          fi
+
+          gh api "repos/${TAP_REPO}/contents/Casks/zeronit.rb" \
+            --method PUT \
+            "${PUT_ARGS[@]}" > /dev/null
+          echo "Updated ${TAP_REPO} Casks/zeronit.rb to v${VERSION}."

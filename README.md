@@ -9,6 +9,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/jerzyjurgiel/zeronit/releases/latest"><img src="https://img.shields.io/github/v/release/jerzyjurgiel/zeronit" alt="Latest Release"></a>
+  <a href="https://github.com/jerzyjurgiel/zeronit/actions/workflows/ci.yml"><img src="https://github.com/jerzyjurgiel/zeronit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple" alt="macOS 14.0+">
   <img src="https://img.shields.io/badge/Swift-5.10%2B-F05138?logo=swift&logoColor=white" alt="Swift 5.10+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
@@ -35,7 +37,19 @@ Instead of changing your wallpaper in System Settings (which gets messy with Dyn
 
 Requires **macOS 14.0 (Sonoma)** or later (Apple Silicon or Intel).
 
-### DMG (recommended)
+### Homebrew (recommended)
+
+```bash
+brew install --cask jerzyjurgiel/tap/zeronit
+```
+
+To update later:
+
+```bash
+brew upgrade --cask jerzyjurgiel/tap/zeronit
+```
+
+### DMG
 
 1. Download the latest `ZeroNit-*.dmg` from [GitHub Releases](https://github.com/jerzyjurgiel/zeronit/releases).
 2. Open the `.dmg` and drag `ZeroNit.app` into `/Applications`.
