@@ -129,6 +129,7 @@ enum FakeSMAppServiceError: Error {
 final class FakeLaunchAtLoginService: LaunchAtLoginService {
     var status: LaunchAtLoginServiceStatus
     var registerResultStatus: LaunchAtLoginServiceStatus = .enabled
+    var throwOnRequiresApprovalResult = true
     var registerError: Error?
     var unregisterError: Error?
 
@@ -151,7 +152,7 @@ final class FakeLaunchAtLoginService: LaunchAtLoginService {
             throw registerError
         }
         status = registerResultStatus
-        if status == .requiresApproval {
+        if status == .requiresApproval && throwOnRequiresApprovalResult {
             throw FakeSMAppServiceError.launchDeniedByUser
         }
     }
