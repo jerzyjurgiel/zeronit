@@ -16,6 +16,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License"></a>
 </p>
 
+<p align="center">
+  <img src="Resources/MenuPreview.png" alt="ZeroNit menu bar preview" width="560">
+</p>
+
 ---
 
 ## How it works
