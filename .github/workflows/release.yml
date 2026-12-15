@@ -1,3 +1,11 @@
+# Builds a universal (arm64 + x86_64) ZeroNit.app, DMG, and ZIP on v* tags.
+# Falls back to ad-hoc signing unless the following repository secrets are set:
+#   - MACOS_CERTIFICATE_P12: Base64-encoded Developer ID Application .p12 certificate
+#   - MACOS_CERTIFICATE_PASSWORD: Password for the .p12 certificate
+#   - MACOS_SIGNING_IDENTITY: e.g. "Developer ID Application: Name (TEAMID)"
+#   - APPLE_ID: Apple ID email for notarytool (optional, enables notarization)
+#   - APPLE_TEAM_ID: 10-character Apple Developer Team ID
+#   - APPLE_APP_SPECIFIC_PASSWORD: App-specific password from appleid.apple.com
 name: Release
 
 on:

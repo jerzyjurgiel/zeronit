@@ -40,17 +40,3 @@ swift build -c release
 2. Keep changes focused and verify `swift build -c release` passes without warnings.
 3. Describe the behavior change and how you tested it (including your macOS version and display setup) in the PR description.
 
-## Maintainer Release & Notarization Secrets
-
-The `.github/workflows/release.yml` workflow builds a universal (`arm64` + `x86_64`) `ZeroNit.app`, `.dmg`, and `.zip` automatically on `v*` tags.
-
-By default it ad-hoc signs the app. To enable **Developer ID signing and Apple notarization**, configure these repository secrets in GitHub Settings:
-
-| Secret | Description |
-| --- | --- |
-| `MACOS_CERTIFICATE_P12` | Base64-encoded Developer ID Application `.p12` certificate |
-| `MACOS_CERTIFICATE_PASSWORD` | Password for the `.p12` certificate |
-| `MACOS_SIGNING_IDENTITY` | Signing identity string (e.g., `Developer ID Application: Name (TEAMID)`) |
-| `APPLE_ID` | Apple ID email for `notarytool` |
-| `APPLE_TEAM_ID` | 10-character Apple Developer Team ID |
-| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password generated at appleid.apple.com |
