@@ -1,4 +1,5 @@
-# Builds a universal (arm64 + x86_64) ZeroNit.app, DMG, and ZIP on v* tags.
+# Builds a universal (arm64 + x86_64) ZeroNit.app and notarized DMG, then publishes a GitHub Release.
+# Triggered on v* tags or manually via workflow_dispatch.
 # Falls back to ad-hoc signing unless the following repository secrets are set:
 #   - MACOS_CERTIFICATE_P12: Base64-encoded Developer ID Application .p12 certificate
 #   - MACOS_CERTIFICATE_PASSWORD: Password for the .p12 certificate
@@ -38,6 +39,7 @@ jobs:
             RAW_VERSION="${GITHUB_REF_NAME#v}"
           else
             RAW_VERSION="${INPUT_VERSION:-1.0.0}"
+            RAW_VERSION="${RAW_VERSION#v}"
           fi
           SHORT_VERSION="${RAW_VERSION%%-*}"
           echo "raw=${RAW_VERSION}" >> "$GITHUB_OUTPUT"
@@ -157,7 +159,8 @@ jobs:
             codesign --verify --deep --strict "dist/ZeroNit.app"
           fi
 
-      - name: Create DMG, ZIP, and checksums
+      - name: Create DMG and checksum
+        id: package
         env:
           VERSION: ${{ steps.version.outputs.raw }}
           CERT_CONFIGURED: ${{ steps.cert.outputs.configured }}
@@ -168,7 +171,6 @@ jobs:
         run: |
           STAGE_DIR="$RUNNER_TEMP/dmg-stage"
           DMG_PATH="dist/ZeroNit-${VERSION}.dmg"
-          ZIP_PATH="dist/ZeroNit-${VERSION}.zip"
 
           rm -rf "$STAGE_DIR"
           mkdir -p "$STAGE_DIR"
@@ -194,33 +196,29 @@ jobs:
             fi
           fi
 
-          ditto -c -k --keepParent "dist/ZeroNit.app" "$ZIP_PATH"
-
           (
             cd dist
-            shasum -a 256 "ZeroNit-${VERSION}.dmg" "ZeroNit-${VERSION}.zip" > checksums.txt
+            shasum -a 256 "ZeroNit-${VERSION}.dmg" > checksums.txt
           )
-          cat dist/checksums.txt
+          CHECKSUM="$(cat dist/checksums.txt)"
+          echo "$CHECKSUM"
+          echo "checksum=${CHECKSUM}" >> "$GITHUB_OUTPUT"
 
       - name: Clean up ephemeral keychain
         if: always() && env.KEYCHAIN_PATH != ''
         run: security delete-keychain "$KEYCHAIN_PATH" || true
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: ZeroNit-${{ steps.version.outputs.raw }}
-          path: |
-            dist/ZeroNit-${{ steps.version.outputs.raw }}.dmg
-            dist/ZeroNit-${{ steps.version.outputs.raw }}.zip
-            dist/checksums.txt
-
       - name: Publish GitHub Release
-        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.version.outputs.raw }}
+          name: ZeroNit v${{ steps.version.outputs.raw }}
           generate_release_notes: true
+          body: |
+            ### SHA-256 Checksum
+            ```text
+            ${{ steps.package.outputs.checksum }}
+            ```
           files: |
             dist/ZeroNit-${{ steps.version.outputs.raw }}.dmg
-            dist/ZeroNit-${{ steps.version.outputs.raw }}.zip
             dist/checksums.txt
